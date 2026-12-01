@@ -267,7 +267,13 @@ function decisionHtml(d) {
       <span style="color:var(--muted)">${esc(x.detail)}</span></td></tr>`).join("");
   const comp = d.compression?.prompt;
   const rewritten = d.compression?.optimized_prompt;
-  const compression = comp && comp.level !== "off" ? `
+  // When compression is off, say so rather than rendering nothing -- an empty
+  // space looks like a broken feature, not a disabled one.
+  const compression = comp && comp.level === "off" ? `
+    <p style="margin:0 0 10px;color:var(--muted);font-size:12px">
+      <strong>compression:</strong> off &mdash; choose
+      <em>safe</em> or <em>aggressive</em> above to compress this prompt
+    </p>` : comp ? `
     <p style="margin:0 0 6px;color:var(--muted);font-size:12px">
       <strong>compression (${esc(comp.level)}):</strong>
       ${comp.applied
