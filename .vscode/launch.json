@@ -1,0 +1,113 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // F5 default. Hot-reloads on every save, so the dashboard reflects code
+      // edits after a browser refresh. Breakpoints are unreliable under
+      // --reload (uvicorn runs the app in a child process) -- use the
+      // "debugger" config below when you need them to bind.
+      "name": "Router: serve (hot reload)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "router.service.app:app",
+        "--reload",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8090"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}",
+        "PROVIDER_MODE": "mock",
+        "MOCK_LATENCY_SCALE": "0.02"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      // Same server, single process, no reloader -- breakpoints in
+      // router/engine.py and router/scoring.py bind reliably here.
+      "name": "Router: serve (debugger, no reload)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "router.service.app:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8090"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}",
+        "PROVIDER_MODE": "mock",
+        "MOCK_LATENCY_SCALE": "0"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      // Routes one prompt under every policy and prints the table. The fastest
+      // way to step through a routing decision end to end.
+      "name": "Router: CLI compare (hard prompt)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "router.cli",
+      "args": [
+        "compare",
+        "Analyse the trade-offs between patching our regression suite's locators and rewriting them, evaluate the risk each option carries for the next release, and derive a recommendation we can defend to the release board."
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}", "PROVIDER_MODE": "mock" },
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "Router: CLI route (prompt me)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "router.cli",
+      "args": ["route", "${input:prompt}", "--policy", "${input:policy}", "-v"],
+      "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}", "PROVIDER_MODE": "mock" },
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "Router: pytest (whole suite)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q"],
+      "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}" },
+      "console": "integratedTerminal",
+      "justMyCode": false
+    }
+  ],
+  "inputs": [
+    {
+      "id": "prompt",
+      "type": "promptString",
+      "description": "Prompt to route",
+      "default": "What is the capital of France?"
+    },
+    {
+      "id": "policy",
+      "type": "pickString",
+      "description": "Routing policy",
+      "options": [
+        "balanced",
+        "cost_saver",
+        "low_latency",
+        "quality_first",
+        "local_only"
+      ],
+      "default": "balanced"
+    }
+  ]
+}

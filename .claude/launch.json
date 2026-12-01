@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "llm-router",
+      "runtimeExecutable": "C:\\Users\\2407421\\AI agents\\llm-router\\.venv\\Scripts\\uvicorn.exe",
+      "runtimeArgs": [
+        "router.service.app:app",
+        "--app-dir",
+        "C:\\Users\\2407421\\AI agents\\llm-router",
+        "--port",
+        "8090"
+      ],
+      "port": 8090
+    }
+  ]
+}

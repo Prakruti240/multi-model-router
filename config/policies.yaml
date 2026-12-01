@@ -1,0 +1,69 @@
+# Routing policies.
+#
+# A policy is the caller's intent, expressed as (weights, constraints):
+#
+#   weights     -- how to trade cost vs latency vs quality. Normalised to sum
+#                  to 1, so {cost: 2, quality: 1} and {cost: 0.67, quality: 0.33}
+#                  mean the same thing.
+#   constraints -- hard gates. A model that violates one is removed from the
+#                  candidate set and reported as rejected, never merely
+#                  down-weighted. If every model is gated out the request fails
+#                  loudly with the reasons rather than silently falling back to
+#                  something the caller forbade.
+#
+# Constraint keys (all optional):
+#   max_cost_usd      -- estimated cost ceiling for this one request
+#   max_latency_ms    -- estimated end-to-end latency ceiling
+#   min_quality       -- floor on the model's quality for the detected task
+#   require           -- capabilities the model must declare
+#   exclude_providers -- providers this policy refuses to use
+
+default_policy: balanced
+
+policies:
+  balanced:
+    description: >-
+      Sensible default. Cost and quality matter about equally; latency is a
+      tiebreak. Lands most traffic on the cheapest model that is actually
+      good enough for the request in front of it.
+    weights: { cost: 0.40, latency: 0.15, quality: 0.45 }
+    constraints: {}
+
+  cost_saver:
+    description: >-
+      Spend as little as possible while staying above the request's own quality
+      requirement. The quality floor is enforced per-request by the sufficiency
+      curve, not by a fixed min_quality -- so this policy will happily use the
+      cheapest model on a trivial request and still escalate on a hard one.
+    weights: { cost: 0.78, latency: 0.07, quality: 0.15 }
+    constraints:
+      max_cost_usd: 0.05
+
+  low_latency:
+    description: >-
+      Interactive paths -- autocomplete, chat first-token, anything a human is
+      watching. Willing to pay the fast-mode premium to stay under the ceiling.
+    weights: { cost: 0.15, latency: 0.70, quality: 0.15 }
+    constraints:
+      max_latency_ms: 6000
+
+  quality_first:
+    description: >-
+      Correctness outranks cost and latency. Used for the paths where a wrong
+      answer is expensive -- migrations, financial reasoning, anything whose
+      output nobody will re-read. Cost outweighs latency here on purpose: when
+      two models tie on quality, the tiebreak should be "don't overpay", not
+      "go faster". With the weights reversed this policy pays the fast-mode
+      premium for identical output, which is waste rather than quality.
+    weights: { cost: 0.07, latency: 0.03, quality: 0.90 }
+    constraints:
+      min_quality: 0.85
+
+  local_only:
+    description: >-
+      Data must not leave the host. Everything is gated to local providers;
+      if no local model is enabled and capable, the request fails rather than
+      quietly going out over the wire. That failure is the feature.
+    weights: { cost: 0.50, latency: 0.30, quality: 0.20 }
+    constraints:
+      exclude_providers: [anthropic, openai]

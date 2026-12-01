@@ -1,0 +1,211 @@
+# Model registry -- the router's entire view of the world.
+#
+# Nothing in router/ hardcodes a model. Adding a model, repricing one, or
+# taking one out of rotation is an edit to this file, not a code change.
+#
+# PRICES are USD per million tokens. The Anthropic rows below are first-party
+# API rates (cached 2026-06-24). Amazon Bedrock and Vertex AI are
+# partner-operated with separate pricing -- repoint these numbers if you route
+# through them.
+#
+# QUALITY (0..1) is the one field here that is NOT a published number. Treat it
+# as an operator-tunable prior, not a benchmark: it says "how much do I trust
+# this model on this kind of work". The honest way to set it is to measure on
+# your own eval set and write the result back here. The defaults below are
+# ordered estimates -- good enough to route sensibly, not a leaderboard.
+#
+# TTFT / OUTPUT_TOKENS_PER_SEC are the latency model. Measure them against your
+# own traffic and region; published figures move.
+
+models:
+  # ---------------------------------------------------------------- Anthropic
+
+  - id: haiku-4.5
+    provider: anthropic
+    model_name: claude-haiku-4-5
+    display_name: Claude Haiku 4.5
+    price_in_per_mtok: 1.00
+    price_out_per_mtok: 5.00
+    context_window: 200000
+    # Confirm per-model output caps against the Models API
+    # (client.models.retrieve("claude-haiku-4-5").max_tokens) -- the registry
+    # is a cache, that endpoint is the source of truth.
+    max_output_tokens: 64000
+    ttft_ms: 320
+    output_tokens_per_sec: 180
+    quality: 0.68
+    quality_by_task:
+      extraction: 0.84
+      chat: 0.80
+      translation: 0.78
+      code: 0.66
+      reasoning: 0.58
+      creative: 0.62
+    # Note the absence of effort_control and adaptive_thinking: on Haiku 4.5
+    # `output_config.effort` errors, and thinking still takes the older
+    # budget_tokens form. The router must not send effort-controlled traffic
+    # here, and declaring capabilities honestly is what prevents that.
+    capabilities: [vision, tool_use, json_mode, streaming]
+    enabled: true
+
+  - id: sonnet-5
+    provider: anthropic
+    model_name: claude-sonnet-5
+    display_name: Claude Sonnet 5
+    price_in_per_mtok: 2.00
+    price_out_per_mtok: 10.00
+    context_window: 1000000
+    max_output_tokens: 128000
+    ttft_ms: 480
+    output_tokens_per_sec: 110
+    quality: 0.86
+    quality_by_task:
+      extraction: 0.92
+      chat: 0.90
+      translation: 0.89
+      code: 0.88
+      reasoning: 0.84
+      creative: 0.85
+    capabilities:
+      [vision, tool_use, json_mode, streaming, adaptive_thinking, effort_control, long_context]
+    enabled: true
+
+  - id: opus-5
+    provider: anthropic
+    model_name: claude-opus-5
+    display_name: Claude Opus 5
+    price_in_per_mtok: 5.00
+    price_out_per_mtok: 25.00
+    context_window: 1000000
+    max_output_tokens: 128000
+    ttft_ms: 700
+    output_tokens_per_sec: 70
+    quality: 0.95
+    quality_by_task:
+      extraction: 0.95
+      chat: 0.94
+      translation: 0.93
+      code: 0.96
+      reasoning: 0.97
+      creative: 0.94
+    capabilities:
+      [
+        vision,
+        tool_use,
+        json_mode,
+        streaming,
+        adaptive_thinking,
+        effort_control,
+        long_context,
+        refusal_fallback,
+        mid_conversation_system,
+      ]
+    enabled: true
+
+  # Fast mode is the same Claude Opus 5 weights served at up to ~2.5x output
+  # tokens/sec for premium pricing ($10/$50 per MTok). Modelling it as its own
+  # routable row is the point of a registry: "same quality, 2x the speed, 2x
+  # the price" is exactly the trade a latency policy should be allowed to make,
+  # and a cost policy should never pick on its own.
+  #
+  # Research preview: Claude API and Managed Agents only -- not Bedrock, Vertex,
+  # Foundry, Batch, or Priority Tier. It has its own rate limit, so the adapter
+  # treats a 429 here as "drop speed and retry standard".
+  - id: opus-5-fast
+    provider: anthropic
+    model_name: claude-opus-5
+    display_name: Claude Opus 5 (fast mode)
+    price_in_per_mtok: 10.00
+    price_out_per_mtok: 50.00
+    context_window: 1000000
+    max_output_tokens: 128000
+    ttft_ms: 600
+    output_tokens_per_sec: 175
+    quality: 0.95
+    quality_by_task:
+      extraction: 0.95
+      chat: 0.94
+      translation: 0.93
+      code: 0.96
+      reasoning: 0.97
+      creative: 0.94
+    capabilities:
+      [vision, tool_use, json_mode, streaming, adaptive_thinking, effort_control, long_context, fast_mode]
+    extra:
+      speed: fast
+      betas: [fast-mode-2026-02-01]
+    enabled: true
+
+  # Most capable widely released model. Off by default -- it costs 2x Opus 5
+  # and the router should only reach for it when a policy explicitly demands
+  # the ceiling. Thinking is always on and cannot be disabled.
+  - id: fable-5
+    provider: anthropic
+    model_name: claude-fable-5
+    display_name: Claude Fable 5
+    price_in_per_mtok: 10.00
+    price_out_per_mtok: 50.00
+    context_window: 1000000
+    max_output_tokens: 128000
+    ttft_ms: 900
+    output_tokens_per_sec: 60
+    quality: 0.98
+    quality_by_task:
+      reasoning: 0.99
+      code: 0.98
+      extraction: 0.95
+      chat: 0.94
+      translation: 0.93
+      creative: 0.96
+    capabilities:
+      [vision, tool_use, json_mode, streaming, adaptive_thinking, effort_control, long_context, refusal_fallback]
+    enabled: false
+
+  # ------------------------------------------------------------------- Local
+  #
+  # A local model is free and private but weak. Including it gives the cost
+  # policy somewhere to send genuinely trivial traffic, and gives you a row
+  # whose price is honestly zero.
+
+  - id: local-8b
+    provider: ollama
+    model_name: llama3.1:8b
+    display_name: Llama 3.1 8B (local)
+    price_in_per_mtok: 0.0
+    price_out_per_mtok: 0.0
+    context_window: 128000
+    max_output_tokens: 4096
+    ttft_ms: 220
+    output_tokens_per_sec: 45
+    quality: 0.42
+    quality_by_task:
+      extraction: 0.58
+      chat: 0.55
+      translation: 0.45
+      code: 0.38
+      reasoning: 0.30
+      creative: 0.40
+    capabilities: [streaming, json_mode]
+    enabled: false
+
+  # ------------------------------------------------------------------ OpenAI
+  #
+  # Shipped disabled and deliberately unpriced. I will not invent a
+  # competitor's rate card: fill these in from the provider's own pricing page
+  # before enabling, or the cost objective is routing on fiction.
+  # Set price_in_per_mtok / price_out_per_mtok, then enabled: true.
+
+  - id: openai-small
+    provider: openai
+    model_name: REPLACE-ME
+    display_name: "OpenAI (small tier) -- UNPRICED"
+    price_in_per_mtok: 0.0
+    price_out_per_mtok: 0.0
+    context_window: 128000
+    max_output_tokens: 16384
+    ttft_ms: 400
+    output_tokens_per_sec: 120
+    quality: 0.60
+    quality_by_task: {}
+    capabilities: [tool_use, json_mode, streaming]
+    enabled: false

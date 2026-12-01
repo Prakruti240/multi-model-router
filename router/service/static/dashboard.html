@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Multi-Model Router</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e2e5ea;
+    --text: #1b1f24;
+    --muted: #6b7280;
+    --accent: #3b5bdb;
+    --good: #2f9e44;
+    --warn: #e8590c;
+    --bar-bg: #eceef2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --panel: #1c1f24;
+      --border: #2b2f36;
+      --text: #e6e8eb;
+      --muted: #969ca6;
+      --accent: #748ffc;
+      --good: #51cf66;
+      --warn: #ff922b;
+      --bar-bg: #262a31;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 19px; margin: 0 0 2px; letter-spacing: -0.01em; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em;
+       color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--border);
+           border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
+  .grid { display: grid; gap: 16px; }
+  .cols-2 { grid-template-columns: 1fr 1fr; }
+  .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .tile { background: var(--panel); border: 1px solid var(--border);
+          border-radius: 10px; padding: 14px 16px; }
+  .tile .label { font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
+                 color: var(--muted); font-weight: 600; }
+  .tile .value { font-size: 23px; font-weight: 650; margin-top: 4px;
+                 font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .tile .note { font-size: 11px; color: var(--muted); margin-top: 2px;
+                font-variant-numeric: tabular-nums; }
+  .value.good { color: var(--good); }
+  .row { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+  .row .name { width: 160px; flex: none; font-size: 12.5px;
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .track { flex: 1; height: 8px; background: var(--bar-bg);
+                border-radius: 4px; overflow: hidden; }
+  .row .fill { height: 100%; background: var(--accent); border-radius: 4px;
+               transition: width .35s ease; }
+  .row .num { width: 92px; flex: none; text-align: right; font-size: 12px;
+              color: var(--muted); font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase;
+       letter-spacing: .06em; color: var(--muted); font-weight: 600;
+       padding: 0 10px 8px 0; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border);
+       font-variant-numeric: tabular-nums; }
+  td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 10px;
+          font-size: 11px; font-weight: 600; background: var(--bar-bg);
+          color: var(--muted); }
+  .pill.simple { color: var(--good); }
+  .pill.complex { color: var(--warn); }
+  form { display: grid; gap: 10px; }
+  textarea, select, input {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+    width: 100%; resize: vertical;
+  }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .controls > * { flex: none; }
+  button { font: inherit; font-weight: 600; cursor: pointer;
+           background: var(--accent); color: #fff; border: none;
+           border-radius: 7px; padding: 9px 16px; }
+  button.ghost { background: transparent; color: var(--muted);
+                 border: 1px solid var(--border); }
+  button:disabled { opacity: .55; cursor: default; }
+  .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .err { color: var(--warn); font-size: 12.5px; white-space: pre-wrap; }
+  .footnote { color: var(--muted); font-size: 11.5px; margin-top: 10px; }
+  @media (max-width: 860px) { .cols-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Intelligent Multi-Model Router</h1>
+  <p class="sub" id="subtitle">connecting&hellip;</p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="panel">
+    <h2>Send a request</h2>
+    <form id="form">
+      <textarea id="prompt" rows="3" placeholder="e.g. Diagnose why this UFT script fails with error 809 after the 12.5 upgrade"></textarea>
+      <div class="controls">
+        <select id="policy"></select>
+        <select id="optimize" title="Prompt compression level">
+          <option value="">compression: default</option>
+          <option value="off">compression: off</option>
+          <option value="safe">compression: safe</option>
+          <option value="aggressive">compression: aggressive</option>
+        </select>
+        <label><input type="checkbox" id="execute" style="width:auto" /> call the model (not just route)</label>
+        <button type="submit" id="send">Route</button>
+        <button type="button" class="ghost" id="compare">Compare all policies</button>
+        <button type="button" class="ghost" id="reset">Reset stats</button>
+      </div>
+      <div class="err" id="error"></div>
+    </form>
+    <div id="result"></div>
+  </div>
+
+  <div class="grid cols-2">
+    <div class="panel">
+      <h2>Model mix</h2>
+      <div id="byModel"><p class="empty">No requests yet.</p></div>
+    </div>
+    <div class="panel">
+      <h2>Complexity tiers</h2>
+      <div id="byTier"><p class="empty">No requests yet.</p></div>
+      <h2 style="margin-top:18px">Policies used</h2>
+      <div id="byPolicy"><p class="empty">No requests yet.</p></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Recent decisions</h2>
+    <div id="recent"><p class="empty">No requests yet.</p></div>
+    <p class="footnote">
+      Savings are measured per request against the most expensive model that
+      could have served it &mdash; the naive &ldquo;always use the flagship&rdquo;
+      choice &mdash; not asserted.
+    </p>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const usd = (n) => "$" + Number(n || 0).toFixed(6);
+const usd2 = (n) => "$" + Number(n || 0).toFixed(4);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let POLL = null;
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = body.detail || body.error || res.statusText;
+    const rejected = (body.rejected || [])
+      .map((r) => `  ${r.model_id}: ${r.reason}${r.detail ? " (" + r.detail + ")" : ""}`)
+      .join("\n");
+    throw new Error(detail + (rejected ? "\n\nrejected:\n" + rejected : ""));
+  }
+  return body;
+}
+
+function bars(container, data, format) {
+  const entries = Object.entries(data || {});
+  if (!entries.length) {
+    container.innerHTML = '<p class="empty">No requests yet.</p>';
+    return;
+  }
+  const max = Math.max(...entries.map(([, v]) => v.count));
+  container.innerHTML = entries.map(([key, value]) => `
+    <div class="row">
+      <div class="name" title="${esc(key)}">${esc(key)}</div>
+      <div class="track"><div class="fill" style="width:${(value.count / max) * 100}%"></div></div>
+      <div class="num">${format(value)}</div>
+    </div>`).join("");
+}
+
+function renderTiles(snapshot) {
+  const t = snapshot.totals;
+  const avgSaving = t.count ? t.savings_usd / t.count : 0;
+  $("tiles").innerHTML = `
+    <div class="tile"><div class="label">Requests</div>
+      <div class="value">${t.count}</div>
+      <div class="note">${t.executed} executed${t.errors ? " &middot; " + t.errors + " errored" : ""}</div></div>
+    <div class="tile"><div class="label">Routed cost</div>
+      <div class="value">${usd2(t.est_cost_usd)}</div>
+      <div class="note">${usd(avgSaving)} saved / request</div></div>
+    <div class="tile"><div class="label">Flagship baseline</div>
+      <div class="value">${usd2(t.baseline_cost_usd)}</div>
+      <div class="note">always-use-the-best</div></div>
+    <div class="tile"><div class="label">Cost reduction</div>
+      <div class="value good">${Number(t.savings_pct || 0).toFixed(1)}%</div>
+      <div class="note">${usd2(t.savings_usd)} total</div></div>
+    <div class="tile"><div class="label">Avg latency</div>
+      <div class="value">${Math.round(t.avg_est_latency_ms || 0)}<span style="font-size:13px"> ms</span></div>
+      <div class="note">modelled, per request</div></div>
+    <div class="tile"><div class="label">Tokens compressed</div>
+      <div class="value ${t.tokens_saved ? "good" : ""}">${(t.tokens_saved || 0).toLocaleString()}</div>
+      <div class="note">removed from prompts</div></div>`;
+}
+
+function renderRecent(records) {
+  if (!records.length) {
+    $("recent").innerHTML = '<p class="empty">No requests yet.</p>';
+    return;
+  }
+  $("recent").innerHTML = `
+    <table><thead><tr>
+      <th>Model</th><th>Policy</th><th>Task</th><th>Tier</th>
+      <th>Cplx</th><th>Bar</th><th>Cost</th><th>vs flagship</th><th>Prompt</th>
+    </tr></thead><tbody>
+    ${records.map((r) => {
+      const saved = r.baseline_cost_usd > 0
+        ? ((r.baseline_cost_usd - r.est_cost_usd) / r.baseline_cost_usd) * 100 : 0;
+      return `<tr>
+        <td class="mono">${esc(r.model_id)}${r.error ? ' <span class="pill complex">error</span>' : ""}</td>
+        <td>${esc(r.policy)}</td>
+        <td>${esc(r.task)}</td>
+        <td><span class="pill ${esc(r.tier)}">${esc(r.tier)}</span></td>
+        <td>${Number(r.complexity).toFixed(2)}</td>
+        <td>${Number(r.required_quality).toFixed(2)}</td>
+        <td>${usd(r.est_cost_usd)}</td>
+        <td style="color:var(--good)">${saved.toFixed(0)}%</td>
+        <td style="color:var(--muted)">${esc(r.prompt_preview)}</td>
+      </tr>`;
+    }).join("")}
+    </tbody></table>`;
+}
+
+async function refresh() {
+  try {
+    const snapshot = await api("/stats?recent=25");
+    renderTiles(snapshot);
+    bars($("byModel"), snapshot.by_model, (v) => `${v.count} &middot; ${usd2(v.est_cost_usd)}`);
+    bars($("byTier"), snapshot.by_tier, (v) => `${v.count}`);
+    bars($("byPolicy"), snapshot.by_policy, (v) => `${v.count}`);
+    renderRecent(snapshot.recent || []);
+  } catch (err) {
+    $("subtitle").textContent = "lost connection to the router: " + err.message;
+  }
+}
+
+function decisionHtml(d) {
+  const c = d.chosen, r = d.request, b = d.baseline;
+  const runners = (d.runners_up || []).slice(0, 4).map((u) => `
+    <tr><td class="mono">${esc(u.model_id)}</td>
+        <td>${u.total_score.toFixed(3)}</td>
+        <td>${usd(u.estimated.cost_usd)}</td>
+        <td>${Math.round(u.estimated.latency_ms)} ms</td>
+        <td>${u.estimated.quality.toFixed(2)}</td>
+        <td>${u.sufficient ? "yes" : '<span style="color:var(--warn)">below bar</span>'}</td></tr>`).join("");
+  const rejected = (d.rejected || []).map((x) =>
+    `<tr><td class="mono">${esc(x.model_id)}</td><td colspan="5">${esc(x.reason)} &mdash;
+      <span style="color:var(--muted)">${esc(x.detail)}</span></td></tr>`).join("");
+  const comp = d.compression?.prompt;
+  const rewritten = d.compression?.optimized_prompt;
+  const compression = comp && comp.level !== "off" ? `
+    <p style="margin:0 0 6px;color:var(--muted);font-size:12px">
+      <strong>compression (${esc(comp.level)}):</strong>
+      ${comp.applied
+        ? `${comp.original_tokens} &rarr; ${comp.optimized_tokens} tokens
+           (<span style="color:var(--good)">-${comp.saved_tokens},
+           ${Number(comp.reduction_pct).toFixed(1)}%</span>) &middot;
+           ${comp.transformations.map((t) => esc(t.rule) + " x" + t.count).join(", ") || "no rules fired"}`
+        : `no gain (${esc(comp.skipped_reason)})`}
+    </p>
+    ${rewritten ? `
+      <p style="margin:0 0 4px;color:var(--muted);font-size:11.5px">
+        <strong>prompt actually sent:</strong></p>
+      <div class="mono" style="background:var(--bg);border:1px solid var(--border);
+           border-radius:7px;padding:9px;white-space:pre-wrap;margin-bottom:10px">${esc(rewritten)}</div>`
+      : ""}` : "";
+  const completion = d.completion ? `
+    <p style="margin:10px 0 4px"><strong>Response</strong>
+      <span style="color:var(--muted)">
+        (${d.completion.input_tokens} in / ${d.completion.output_tokens} out,
+        ${usd(d.completion.cost_usd)} actual, ${Math.round(d.completion.latency_ms)} ms)</span></p>
+    <div class="mono" style="background:var(--bg);border:1px solid var(--border);
+         border-radius:7px;padding:9px;white-space:pre-wrap">${esc(d.completion.text)}</div>` : "";
+
+  return `
+    <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+      <p style="margin:0 0 8px">
+        <strong class="mono">${esc(d.model_id)}</strong>
+        &mdash; ${esc(d.display_name)} via ${esc(d.provider)}
+        &nbsp;<span class="pill">${esc(d.policy.name)}</span>
+      </p>
+      <p style="margin:0 0 10px;color:var(--muted)">
+        task <strong>${esc(r.task)}</strong> (${esc(r.task_source)}) &middot;
+        complexity <strong>${r.complexity.toFixed(2)}</strong> (${esc(r.tier)}) &middot;
+        quality bar <strong>${r.required_quality.toFixed(2)}</strong> &middot;
+        ~${r.est_input_tokens} in / ~${r.est_output_tokens} out &middot;
+        ${usd(c.estimated.cost_usd)} vs ${usd(b.est_cost_usd)} flagship
+        (<span style="color:var(--good)">${Number(b.savings_pct).toFixed(0)}% less</span>)
+      </p>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:12px">
+        <strong>signals:</strong> ${r.signals.length ? esc(r.signals.join(", ")) : "none fired"}
+      </p>
+      ${compression}
+      ${completion}
+      <h2 style="margin-top:16px">Runners-up</h2>
+      <table><thead><tr><th>Model</th><th>Score</th><th>Cost</th><th>Latency</th>
+        <th>Quality</th><th>Sufficient</th></tr></thead>
+        <tbody>${runners || '<tr><td colspan="6" class="empty">none</td></tr>'}</tbody></table>
+      <h2 style="margin-top:16px">Gated out</h2>
+      <table><tbody>${rejected || '<tr><td colspan="6" class="empty">none</td></tr>'}</tbody></table>
+    </div>`;
+}
+
+function compareHtml(data) {
+  const rows = Object.entries(data.by_policy).map(([name, v]) => v.eligible
+    ? `<tr><td>${esc(name)}</td><td class="mono">${esc(v.model_id)}</td>
+         <td>${usd(v.est_cost_usd)}</td><td>${Math.round(v.est_latency_ms)} ms</td>
+         <td>${v.quality.toFixed(2)}</td><td>${v.total_score.toFixed(3)}</td></tr>`
+    : `<tr><td>${esc(name)}</td><td colspan="5" style="color:var(--warn)">no eligible model &mdash; ${esc(v.detail)}</td></tr>`
+  ).join("");
+  return `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+    <table><thead><tr><th>Policy</th><th>Picks</th><th>Cost</th><th>Latency</th>
+      <th>Quality</th><th>Score</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+async function submit(mode) {
+  const prompt = $("prompt").value.trim();
+  $("error").textContent = "";
+  if (!prompt) { $("error").textContent = "Enter a prompt first."; return; }
+  $("send").disabled = $("compare").disabled = true;
+  try {
+    const body = JSON.stringify({
+      prompt,
+      policy: $("policy").value || null,
+      optimize: $("optimize").value || null,
+    });
+    const headers = { "Content-Type": "application/json" };
+    if (mode === "compare") {
+      const data = await api("/route/compare", { method: "POST", headers, body });
+      $("result").innerHTML = compareHtml(data);
+    } else {
+      const path = $("execute").checked ? "/complete" : "/route";
+      const data = await api(path, { method: "POST", headers, body });
+      $("result").innerHTML = decisionHtml(data);
+    }
+    await refresh();
+  } catch (err) {
+    $("error").textContent = err.message;
+  } finally {
+    $("send").disabled = $("compare").disabled = false;
+  }
+}
+
+async function init() {
+  try {
+    const health = await api("/healthz");
+    $("subtitle").textContent =
+      `${health.models_enabled} of ${health.models_total} models enabled across `
+      + `${health.providers.join(", ")} · provider mode: ${health.provider_mode}`
+      + ` · default policy: ${health.default_policy}`;
+    const policies = await api("/policies");
+    $("policy").innerHTML = policies.policies.map((p) =>
+      `<option value="${esc(p.name)}" ${p.name === policies.default ? "selected" : ""}>`
+      + `${esc(p.name)}</option>`).join("");
+  } catch (err) {
+    $("subtitle").textContent = "router not reachable: " + err.message;
+    return;
+  }
+  await refresh();
+  POLL = setInterval(refresh, 2500);
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); submit("route"); });
+$("compare").addEventListener("click", () => submit("compare"));
+$("reset").addEventListener("click", async () => {
+  await api("/stats", { method: "DELETE" });
+  $("result").innerHTML = "";
+  refresh();
+});
+init();
+</script>
+</body>
+</html>

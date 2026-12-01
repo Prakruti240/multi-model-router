@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+.env
+*.egg-info/
+build/
+dist/
+.coverage
+htmlcov/
+.idea/
+.DS_Store
+
+# Keep the shared editor configs -- the launch/debug setup is part of the
+# project, not a personal preference. Ignore everything else VS Code drops in.
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json

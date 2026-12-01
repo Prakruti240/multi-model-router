@@ -1,0 +1,16 @@
+# Core -- needed to route.
+pyyaml>=6.0
+pydantic>=2.9
+pydantic-settings>=2.6
+
+# HTTP service + dashboard.
+fastapi>=0.115
+uvicorn[standard]>=0.32
+httpx>=0.27          # also the transport for the openai/ollama adapters
+
+# Optional live provider. Only imported when a route lands on an Anthropic
+# model with PROVIDER_MODE=live; the default mock path never touches it.
+anthropic>=0.40
+
+# Dev / test. The suite runs entirely on the mock provider -- no key, no network.
+pytest>=8.3
